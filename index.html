@@ -1,0 +1,946 @@
+<!doctype html>
+<html lang="sv-SE">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#2e9e6b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Inköp">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Inköpslista</title>
+<style>
+  :root {
+    --bg: #f5f7fa;
+    --card: #ffffff;
+    --ink: #1b2733;
+    --muted: #6b7a88;
+    --primary: #2e9e6b;
+    --primary-dark: #258a5c;
+    --danger: #d9534f;
+    --line: #e3e8ee;
+    --box: #c5cfd9;
+    --field: #fbfcfd;
+    --hover: #eef3f8;
+    --shadow: 0 6px 20px rgba(20,40,60,.08);
+    --chip-on: #e3f4eb;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #10161c;
+      --card: #18212a;
+      --ink: #e8eef4;
+      --muted: #93a3b2;
+      --line: #2a3642;
+      --box: #3d4c5a;
+      --field: #111a22;
+      --hover: #1f2b36;
+      --shadow: 0 6px 20px rgba(0,0,0,.35);
+      --chip-on: #1b3a2b;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+  body.is-dragging { user-select: none; -webkit-user-select: none; }
+  button { font-family: inherit; }
+
+  header {
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+    padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 12px;
+    position: sticky;
+    top: 0;
+    z-index: 5;
+  }
+  header h1 { font-size: 1.25rem; margin: 0 0 4px; }
+  .stats { font-size: .85rem; color: var(--muted); font-weight: 500; }
+  .bar { height: 6px; background: var(--line); border-radius: 99px; margin-top: 8px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--primary); transition: width .25s; }
+
+  main { max-width: 640px; margin: 0 auto; padding: 14px 12px 24px; }
+
+  .addcard {
+    display: flex; gap: 10px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 12px 14px;
+    box-shadow: var(--shadow);
+  }
+  .addcard input {
+    flex: 1; min-width: 0;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 1rem;
+    background: var(--field);
+    color: var(--ink);
+    outline: none;
+    transition: border .15s, box-shadow .15s;
+  }
+  .addcard input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(46,158,107,.18); }
+
+  .btn {
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--ink);
+    border-radius: 10px;
+    padding: 12px 16px;
+    font-size: .95rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    touch-action: manipulation;
+  }
+  .btn:active { background: var(--hover); }
+  .btn:disabled { opacity: .4; pointer-events: none; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.primary:hover { background: var(--primary-dark); }
+  .btn.primary:active { transform: scale(.97); }
+  .btn.danger { color: var(--danger); }
+  .btn.icon { font-size: 1.2rem; padding: 10px 14px; }
+
+  .toolbar { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .chip {
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+    border-radius: 99px;
+    padding: 7px 14px;
+    font-size: .85rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .chip[aria-pressed="true"] { background: var(--chip-on); border-color: var(--primary); color: var(--primary-dark); }
+  @media (prefers-color-scheme: dark) { .chip[aria-pressed="true"] { color: #7fdcaa; } }
+
+  #item-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .empty {
+    text-align: center; color: var(--muted); font-style: italic;
+    padding: 28px 12px; border: 1px dashed var(--line); border-radius: 12px;
+  }
+  .group-head {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+    color: var(--muted); margin: 10px 4px 0;
+  }
+  .group-head:first-child { margin-top: 2px; }
+
+  .item {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--line);
+    border-radius: 12px;
+    padding: 8px 8px 8px 12px;
+    box-shadow: 0 2px 8px rgba(20,40,60,.04);
+    transition: opacity .15s, box-shadow .15s;
+  }
+  .item.done { opacity: .6; }
+  .item.done .item-text { text-decoration: line-through; color: var(--muted); }
+  .item.dragging { box-shadow: 0 10px 28px rgba(0,0,0,.25); opacity: .95; position: relative; z-index: 2; }
+
+  .check {
+    appearance: none; -webkit-appearance: none;
+    width: 26px; height: 26px; margin: 0;
+    border-radius: 8px;
+    border: 2px solid var(--box);
+    background: var(--card);
+    cursor: pointer; flex-shrink: 0; position: relative;
+    transition: background .15s, border-color .15s;
+    touch-action: manipulation;
+  }
+  .check:checked { background: var(--primary); border-color: var(--primary); }
+  .check:checked::after {
+    content: ""; position: absolute; left: 7px; top: 2px;
+    width: 6px; height: 12px;
+    border: solid #fff; border-width: 0 3px 3px 0;
+    transform: rotate(45deg);
+  }
+  .check:focus-visible { outline: 3px solid rgba(46,158,107,.4); outline-offset: 2px; }
+
+  .item-main {
+    flex: 1; min-width: 0;
+    background: none; border: 0; padding: 4px 2px;
+    text-align: left; color: inherit; font-size: .98rem;
+    cursor: pointer; display: flex; flex-direction: column; gap: 2px;
+  }
+  .item-main .line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .item-text { word-break: break-word; }
+  .qty {
+    font-size: .78rem; font-weight: 700; color: var(--primary-dark);
+    background: var(--chip-on); border-radius: 99px; padding: 1px 8px;
+  }
+  @media (prefers-color-scheme: dark) { .qty { color: #7fdcaa; } }
+  .note { font-size: .8rem; color: var(--muted); word-break: break-word; }
+
+  .icon-btn {
+    border: 0; background: none; color: var(--muted);
+    width: 34px; height: 34px; border-radius: 9px;
+    font-size: 1.05rem; cursor: pointer; flex-shrink: 0;
+    touch-action: manipulation;
+  }
+  .icon-btn:active { background: var(--hover); }
+  .icon-btn.del:hover, .icon-btn.del:active { color: var(--danger); }
+  .drag-handle {
+    cursor: grab; color: var(--muted); font-size: 1.15rem;
+    width: 30px; height: 34px; display: grid; place-items: center;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+    opacity: .6; flex-shrink: 0;
+  }
+
+  .actions { display: flex; gap: 10px; margin-top: 16px; }
+  .actions .btn { flex: 1; padding: 12px 8px; }
+
+  footer { max-width: 640px; margin: 0 auto; padding: 0 14px calc(40px + env(safe-area-inset-bottom, 0px)); color: var(--muted); font-size: .8rem; line-height: 1.45; }
+
+  /* Dialogs */
+  dialog {
+    border: none; border-radius: 16px; padding: 0;
+    width: min(92vw, 440px);
+    background: var(--card); color: var(--ink);
+    box-shadow: 0 20px 60px rgba(0,0,0,.35);
+  }
+  dialog::backdrop { background: rgba(10,20,30,.5); }
+  .sheet { padding: 18px; }
+  .sheet h2 { margin: 0 0 12px; font-size: 1.1rem; }
+  .sheet p.sub { margin: -6px 0 12px; font-size: .85rem; color: var(--muted); }
+  .field { display: block; margin-bottom: 12px; min-width: 0; }
+  .field > span { display: block; font-size: .78rem; color: var(--muted); margin-bottom: 4px; font-weight: 700; }
+  .field input, .field select {
+    width: 100%; padding: 11px 12px; font-size: 1rem;
+    border: 1px solid var(--line); border-radius: 10px;
+    background: var(--field); color: var(--ink);
+  }
+  .field input:focus, .field select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(46,158,107,.18); }
+  .row { display: flex; gap: 10px; }
+  .row .g1 { flex: 1; }
+  .row .g2 { flex: 1.4; }
+  .sheet-actions { display: flex; gap: 8px; margin-top: 6px; align-items: center; }
+  .spacer { flex: 1; }
+
+  .ocr-list { list-style: none; margin: 0 0 12px; padding: 0; max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  .ocr-row { display: flex; align-items: center; gap: 8px; }
+  .ocr-row input[type="checkbox"] { width: 22px; height: 22px; flex-shrink: 0; accent-color: var(--primary); }
+  .ocr-row input[type="text"] {
+    flex: 1; min-width: 0; padding: 9px 10px; font-size: 1rem;
+    border: 1px solid var(--line); border-radius: 9px; background: var(--field); color: var(--ink);
+  }
+  .ocr-row .tag { font-size: .72rem; color: var(--muted); }
+
+  /* Toast + busy overlay */
+  #toast {
+    position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    transform: translate(-50%, 20px);
+    max-width: min(92vw, 460px);
+    background: #1b2733; color: #fff;
+    padding: 10px 14px; border-radius: 12px;
+    display: flex; gap: 14px; align-items: center;
+    font-size: .92rem; box-shadow: 0 8px 24px rgba(0,0,0,.3);
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 40;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  #toast button { background: none; border: 0; color: #7fdcaa; font-weight: 700; font-size: .92rem; cursor: pointer; padding: 4px; }
+  .busy {
+    position: fixed; inset: 0; z-index: 30;
+    display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center;
+    background: rgba(10,20,30,.55); color: #fff; font-weight: 600;
+  }
+  .busy[hidden] { display: none; }
+  .spinner {
+    width: 36px; height: 36px; border-radius: 50%;
+    border: 4px solid rgba(255,255,255,.3); border-top-color: #fff;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media (max-width: 480px) {
+    .addcard { flex-wrap: wrap; }
+    .addcard input { flex: 1 1 100%; }
+    .addcard .btn.primary { flex: 1; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>📦 Inköpslista</h1>
+  <div class="stats" id="stats">Listan är tom</div>
+  <div class="bar" aria-hidden="true"><i id="progress"></i></div>
+</header>
+
+<main>
+  <section class="addcard">
+    <input id="item-input" type="text" list="suggestions" placeholder="Skriv en vara… (t.ex. 2 mjölk)" autocomplete="off" enterkeyhint="done">
+    <datalist id="suggestions"></datalist>
+    <button id="add-btn" class="btn primary" type="button">Lägg till</button>
+    <button id="photo-btn" class="btn icon" type="button" aria-label="Läs in lista från foto">📷</button>
+  </section>
+
+  <div class="toolbar">
+    <button id="group-btn" class="chip" type="button" aria-pressed="false">🗂️ Avdelningar</button>
+  </div>
+
+  <ul id="item-list"></ul>
+
+  <div class="actions">
+    <button id="clear-completed" class="btn" type="button">Rensa klara</button>
+    <button id="uncheck-all" class="btn" type="button">Avmarkera alla</button>
+    <button id="share-btn" class="btn" type="button">Dela</button>
+  </div>
+</main>
+
+<footer>
+  <input id="photo-input" type="file" accept="image/*" hidden>
+  <p>📍 Varor sparas lokalt i den här webbläsaren. Tryck på en vara för att redigera den, dra i ⠿ för att sortera. Skriv flera varor åt gången med komma, och antal först, t.ex. ”2 mjölk, 500 g smör”.</p>
+</footer>
+
+<!-- Edit dialog -->
+<dialog id="edit-dialog" aria-labelledby="edit-title">
+  <form id="edit-form" class="sheet" autocomplete="off">
+    <h2 id="edit-title">Redigera vara</h2>
+    <label class="field"><span>Namn</span><input id="edit-name" type="text" required maxlength="80"></label>
+    <div class="row">
+      <label class="field g1"><span>Antal</span><input id="edit-qty" type="text" maxlength="20" placeholder="2 st, 500 g"></label>
+      <label class="field g2"><span>Avdelning</span><select id="edit-cat"></select></label>
+    </div>
+    <label class="field"><span>Anteckning</span><input id="edit-note" type="text" maxlength="80" placeholder="t.ex. ekologisk, visst märke"></label>
+    <div class="sheet-actions">
+      <button type="button" class="btn danger" id="edit-delete">Ta bort</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" id="edit-cancel">Avbryt</button>
+      <button type="submit" class="btn primary">Spara</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- OCR review dialog -->
+<dialog id="ocr-dialog" aria-labelledby="ocr-title">
+  <form id="ocr-form" class="sheet">
+    <h2 id="ocr-title">Hittade varor</h2>
+    <p class="sub">Rätta eller avmarkera rader som blev fel innan du lägger till.</p>
+    <ul id="ocr-list" class="ocr-list"></ul>
+    <div class="sheet-actions">
+      <button type="button" class="btn" id="ocr-cancel">Avbryt</button>
+      <span class="spacer"></span>
+      <button type="submit" class="btn primary" id="ocr-add">Lägg till</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="busy" class="busy" hidden role="status" aria-live="polite">
+  <div class="spinner"></div>
+  <div id="busy-text">Arbetar…</div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var STORAGE_KEY  = "grocery_list_v1";      // same key as before, old lists keep working
+  var HISTORY_KEY  = "grocery_history_v1";
+  var SETTINGS_KEY = "grocery_settings_v1";
+  var LOCALE = "sv-SE";
+
+  // ---------- Categories (display order ≈ walking order in a store) ----------
+  var CATS = [
+    { id: "produce",   name: "Frukt & grönt",    color: "#4caf50", kw: ["banan","äpple","äpplen","apelsin","clementin","mandarin","citron","lime","päron","druv","vindruv","tomat","gurka","sallad","sallat","potatis","sötpotatis","lök","vitlök","morot","morö","paprika","broccoli","blomkål","spenat","svamp","champinjon","avokado","jordgubb","blåbär","hallon","bär$","ingefära","squash","aubergine","purjolök","kål","frukt","grönsak","mango","ananas","melon","persilja","dill","basilika","koriander","rädis","majs$","selleri","rödbet","nektarin","persika","plommon","kiwi","örter"] },
+    { id: "bakery",    name: "Bröd & bak",       color: "#d9a441", kw: ["bröd","limpa","fralla","frallor","bulle","knäcke","tortilla","jäst","bakpulver","vaniljsocker","mjöl","bagel","croissant","kanelbull","naan","toast"] },
+    { id: "dairy",     name: "Mejeri & ägg",     color: "#5b9bd5", kw: ["mjölk","filmjölk","fil$","yoghurt","yogurt","ost","smör","margarin","grädde","matlagnings","crème","creme","ägg","kvarg","cottage","mozzarella","feta","skyr","bregott","havredryck","sojadryck","mandeldryck","havremjölk","havregrädde"] },
+    { id: "meat",      name: "Kött & fisk",      color: "#d9534f", kw: ["kyckling","kött","färs","nötfärs","korv","bacon","skinka","lax","torsk","fisk","räk","biff","fläsk","entrecote","pålägg","salami","leverpastej","kalkon","lamm","oxfilé","karré","revben","falukorv","sill","strömming"] },
+    { id: "frozen",    name: "Frys",             color: "#6fc3d6", kw: ["glass","fryst","pizza","pommes","fiskpinn","wokmix"] },
+    { id: "pantry",    name: "Skafferi",         color: "#b7791f", kw: ["pasta","ris","spagetti","spaghetti","nudlar","socker","salt","peppar","olja","ketchup","senap","majonnäs","konserv","krossade","tomatpuré","bönor","linser","kikärt","flingor","müsli","havregryn","kaffe","te$","honung","sylt","nötter","choklad","kex","godis","chips","buljong","krydd","sås","soja","tonfisk","kokos","couscous","bulgur","quinoa","taco","nutella","jordnöt","russin","mandel","fond","vinäger","popcorn","marmelad","pesto","passerad","hakade"] },
+    { id: "drinks",    name: "Dryck",            color: "#8e6bbf", kw: ["vatten","läsk","juice","öl$","vin$","cider","saft","mineralvatten","kolsyrat","energidryck","cola","sodavatten","lättöl","champagne","bubbel","kombucha","fanta","sprite","pepsi","rödvin","vitvin","whisky","vodka","gin$"] },
+    { id: "household", name: "Hushåll & hygien", color: "#7f8c9a", kw: ["toalettpapper","toapapper","hushållspapper","kökspapper","diskmedel","tvättmedel","sköljmedel","tvål","handtvål","schampo","balsam$","tandkräm","tandborste","plastpåse","soppåse","påsar$","batteri","ljus$","tändsticks","folie","bakplåtspapper","blöj","deodorant","rengöring","skurs","diskborste","disktrasa","städ","kaffefilter","munskölj","tampong","bindor","fönsterputs","servett","gem$"] },
+    { id: "other",     name: "Övrigt",           color: "#b0b8c4", kw: [] }
+  ];
+  var DETECT_ORDER = ["frozen", "household", "meat", "dairy", "bakery", "produce", "drinks", "pantry"];
+  var CAT_BY_ID = {};
+  CATS.forEach(function (c) {
+    CAT_BY_ID[c.id] = c;
+    c.re = c.kw.length
+      ? new RegExp("(?:^|[^a-zåäöé])(?:" + c.kw.map(function (k) {
+          return k.charAt(k.length - 1) === "$" ? k.slice(0, -1) + "(?![a-zåäöé])" : k;
+        }).join("|") + ")")
+      : null;
+  });
+
+  function lower(s) { return String(s).toLocaleLowerCase(LOCALE); }
+  function cap(s) { return s.charAt(0).toLocaleUpperCase(LOCALE) + s.slice(1); }
+  function catOf(id) { return CAT_BY_ID[id] || CAT_BY_ID.other; }
+  function detectCat(text) {
+    var t = lower(text);
+    for (var i = 0; i < DETECT_ORDER.length; i++) {
+      var c = CAT_BY_ID[DETECT_ORDER[i]];
+      if (c.re && c.re.test(t)) return c.id;
+    }
+    return "other";
+  }
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (m) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m];
+    });
+  }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function fmtQty(q) { return /^\d+(?:[.,]\d+)?$/.test(q) ? "×" + q : q; }
+
+  // ---------- Storage ----------
+  var saveWarned = false;
+  function readJSON(key, fallback) {
+    try {
+      var raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (e) { return fallback; }
+  }
+  function writeJSON(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); return true; }
+    catch (e) {
+      if (!saveWarned) { saveWarned = true; toast("Kunde inte spara – listan försvinner när sidan stängs"); }
+      return false;
+    }
+  }
+  function normalize(list) {
+    if (!Array.isArray(list)) return [];
+    return list.filter(function (i) { return i && typeof i.text === "string" && i.text.trim(); })
+      .map(function (i) {
+        return {
+          id: i.id != null ? i.id : uid(),
+          text: i.text.trim(),
+          done: !!i.done,
+          qty: typeof i.qty === "string" ? i.qty : "",
+          note: typeof i.note === "string" ? i.note : "",
+          cat: CAT_BY_ID[i.cat] ? i.cat : detectCat(i.text)
+        };
+      });
+  }
+
+  var items = normalize(readJSON(STORAGE_KEY, []));
+  var settings = Object.assign({ group: false }, readJSON(SETTINGS_KEY, {}));
+  var history = readJSON(HISTORY_KEY, []);
+  if (!Array.isArray(history)) history = [];
+  if (!history.length) history = items.map(function (i) { return i.text; });
+
+  function saveItems() { writeJSON(STORAGE_KEY, items); }
+  function saveSettings() { writeJSON(SETTINGS_KEY, settings); }
+  function remember(text) {
+    var k = lower(text);
+    history = history.filter(function (h) { return lower(h) !== k; });
+    history.unshift(text);
+    history = history.slice(0, 300);
+    writeJSON(HISTORY_KEY, history);
+  }
+  function byId(id) {
+    return items.find(function (i) { return String(i.id) === String(id); });
+  }
+
+  // ---------- DOM ----------
+  function $(id) { return document.getElementById(id); }
+  var listEl = $("item-list"), statsEl = $("stats"), progressEl = $("progress");
+  var inputEl = $("item-input"), addBtn = $("add-btn"), photoBtn = $("photo-btn"), photoInput = $("photo-input");
+  var groupBtn = $("group-btn"), clearBtn = $("clear-completed"), uncheckBtn = $("uncheck-all"), shareBtn = $("share-btn");
+  var suggEl = $("suggestions"), toastEl = $("toast"), busyEl = $("busy"), busyText = $("busy-text");
+  var editDlg = $("edit-dialog"), editForm = $("edit-form"), editName = $("edit-name"), editQty = $("edit-qty"),
+      editCat = $("edit-cat"), editNote = $("edit-note");
+  var ocrDlg = $("ocr-dialog"), ocrForm = $("ocr-form"), ocrList = $("ocr-list"), ocrAddBtn = $("ocr-add");
+
+  CATS.forEach(function (c) {
+    var o = document.createElement("option");
+    o.value = c.id; o.textContent = c.name;
+    editCat.appendChild(o);
+  });
+
+  // ---------- Toast ----------
+  var toastTimer = null;
+  function hideToast() { toastEl.classList.remove("show"); }
+  function toast(msg, action) {
+    toastEl.innerHTML = "";
+    var span = document.createElement("span");
+    span.textContent = msg;
+    toastEl.appendChild(span);
+    if (action) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = action.label;
+      b.addEventListener("click", function () { hideToast(); action.fn(); });
+      toastEl.appendChild(b);
+    }
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, action ? 6000 : 3000);
+  }
+
+  // ---------- Rendering ----------
+  function ordered() {
+    var catIdx = {};
+    CATS.forEach(function (c, i) { catIdx[c.id] = i; });
+    return items.map(function (it, idx) { return { it: it, idx: idx }; })
+      .sort(function (a, b) {
+        if (settings.group) {
+          var d = catIdx[a.it.cat] - catIdx[b.it.cat];
+          if (d) return d;
+        }
+        if (a.it.done !== b.it.done) return a.it.done ? 1 : -1;
+        return a.idx - b.idx;
+      })
+      .map(function (x) { return x.it; });
+  }
+
+  function itemHtml(it) {
+    var id = escapeHtml(it.id), t = escapeHtml(it.text);
+    return '<li class="item' + (it.done ? " done" : "") + '" data-id="' + id + '" data-cat="' + it.cat +
+             '" style="border-left-color:' + catOf(it.cat).color + '">' +
+        '<input class="check" type="checkbox" data-act="toggle"' + (it.done ? " checked" : "") + ' aria-label="Kryssa av ' + t + '">' +
+        '<button type="button" class="item-main" data-act="edit" aria-label="Redigera ' + t + '">' +
+          '<span class="line"><span class="item-text">' + t + '</span>' +
+          (it.qty ? '<span class="qty">' + escapeHtml(fmtQty(it.qty)) + '</span>' : "") + '</span>' +
+          (it.note ? '<span class="note">' + escapeHtml(it.note) + '</span>' : "") +
+        '</button>' +
+        '<button type="button" class="icon-btn" data-act="edit" aria-label="Redigera ' + t + '">✎</button>' +
+        '<button type="button" class="icon-btn del" data-act="delete" aria-label="Ta bort ' + t + '">✕</button>' +
+        '<span class="drag-handle" data-act="drag" role="button" aria-label="Dra för att flytta" title="Dra för att flytta">⠿</span>' +
+      '</li>';
+  }
+
+  function render() {
+    var total = items.length;
+    var done = items.filter(function (i) { return i.done; }).length;
+
+    if (total === 0) statsEl.textContent = "Listan är tom";
+    else if (done === total) statsEl.textContent = "Allt klart! 🎉 (" + total + (total === 1 ? " vara" : " varor") + ")";
+    else statsEl.textContent = total + (total === 1 ? " vara" : " varor") + " · " + done + " köpta";
+    progressEl.style.width = total ? (done / total * 100) + "%" : "0%";
+
+    groupBtn.setAttribute("aria-pressed", settings.group ? "true" : "false");
+    clearBtn.disabled = done === 0;
+    uncheckBtn.disabled = done === 0;
+    shareBtn.disabled = total - done === 0;
+
+    if (!total) {
+      listEl.innerHTML = '<li class="empty">Inga varor än – skriv en vara ovan</li>';
+    } else {
+      var html = "", last = null;
+      ordered().forEach(function (it) {
+        if (settings.group && it.cat !== last) {
+          last = it.cat;
+          var n = items.filter(function (x) { return x.cat === it.cat; }).length;
+          html += '<li class="group-head" aria-hidden="true"><span>' + escapeHtml(catOf(it.cat).name) + '</span><span>' + n + '</span></li>';
+        }
+        html += itemHtml(it);
+      });
+      listEl.innerHTML = html;
+    }
+
+    var inList = {};
+    items.forEach(function (i) { inList[lower(i.text)] = true; });
+    suggEl.innerHTML = history.filter(function (h) { return !inList[lower(h)]; }).slice(0, 100)
+      .map(function (h) { return '<option value="' + escapeHtml(h) + '">'; }).join("");
+  }
+
+  function commit() { saveItems(); render(); }
+
+  // ---------- Adding ----------
+  var QTY_LEAD = /^(\d+(?:[.,]\d+)?)\s*(st|kg|hg|g|l|dl|cl|ml|förp|pkt|burk|burkar|påse|påsar|x)?\s+(\S.*)$/i;
+  var QTY_TRAIL_X = /^(.+?)\s+x\s*(\d+)$/i;
+
+  function parseEntry(s) {
+    s = s.replace(/\s+/g, " ").trim();
+    var qty = "", text = s, m;
+    if ((m = s.match(QTY_LEAD))) {
+      var unit = m[2] ? m[2].toLowerCase() : "";
+      qty = m[1] + (unit && unit !== "x" ? " " + unit : "");
+      text = m[3];
+    } else if ((m = s.match(QTY_TRAIL_X))) {
+      text = m[1]; qty = m[2];
+    }
+    return { text: text ? cap(text.trim()) : "", qty: qty };
+  }
+
+  // Returns "added" | "revived" | "dupe" | "empty". Caller commits.
+  function addItem(raw) {
+    var p = parseEntry(raw);
+    if (!p.text) return "empty";
+    var key = lower(p.text);
+    var ex = items.find(function (i) { return lower(i.text) === key; });
+    if (ex) {
+      if (ex.done) { ex.done = false; return "revived"; }
+      return "dupe";
+    }
+    items.push({ id: uid(), text: p.text, qty: p.qty, note: "", done: false, cat: detectCat(p.text) });
+    remember(p.text);
+    return "added";
+  }
+
+  function addFromInput() {
+    var parts = inputEl.value.split(/[\n;]|,(?!\d)/).map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!parts.length) return;
+    var added = 0, revived = 0, dupes = [];
+    parts.forEach(function (p) {
+      var r = addItem(p);
+      if (r === "added") added++;
+      else if (r === "revived") revived++;
+      else if (r === "dupe") dupes.push(parseEntry(p).text);
+    });
+    if (added || revived) {
+      inputEl.value = "";
+      commit();
+    }
+    var msg = [];
+    if (added > 1) msg.push(added + " varor tillagda");
+    if (revived) msg.push(revived === 1 ? "1 vara lades tillbaka på listan" : revived + " varor lades tillbaka");
+    if (dupes.length) msg.push(dupes.length === 1 ? dupes[0] + " finns redan" : dupes.length + " fanns redan");
+    if (msg.length) toast(msg.join(" · "));
+    inputEl.focus();
+  }
+
+  // ---------- Delete / clear / undo ----------
+  function deleteItem(it) {
+    var snap = JSON.stringify(items);
+    items = items.filter(function (x) { return x !== it; });
+    commit();
+    toast("”" + it.text + "” borttagen", { label: "Ångra", fn: function () { items = normalize(JSON.parse(snap)); commit(); } });
+  }
+  function clearDone() {
+    var n = items.filter(function (i) { return i.done; }).length;
+    if (!n) return;
+    var snap = JSON.stringify(items);
+    items = items.filter(function (i) { return !i.done; });
+    commit();
+    toast(n + (n === 1 ? " klar vara rensad" : " klara varor rensade"), { label: "Ångra", fn: function () { items = normalize(JSON.parse(snap)); commit(); } });
+  }
+  function uncheckAll() {
+    var snap = JSON.stringify(items);
+    items.forEach(function (i) { i.done = false; });
+    commit();
+    toast("Alla varor avmarkerade", { label: "Ångra", fn: function () { items = normalize(JSON.parse(snap)); commit(); } });
+  }
+
+  // ---------- Edit ----------
+  var editingId = null;
+  function openEdit(it) {
+    editingId = it.id;
+    editName.value = it.text;
+    editQty.value = it.qty || "";
+    editCat.value = it.cat;
+    editNote.value = it.note || "";
+    editName.setCustomValidity("");
+    editDlg.showModal();
+    try { editName.focus(); editName.select(); } catch (e) {}
+  }
+  editName.addEventListener("input", function () { editName.setCustomValidity(""); });
+  editForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var it = byId(editingId);
+    if (!it) { editDlg.close(); return; }
+    var raw = editName.value.replace(/\s+/g, " ").trim();
+    if (!raw) { editName.focus(); return; }
+    var text = cap(raw), key = lower(text);
+    if (items.some(function (o) { return o !== it && lower(o.text) === key; })) {
+      editName.setCustomValidity("Det finns redan en vara med det namnet");
+      editName.reportValidity();
+      return;
+    }
+    var cat = editCat.value;
+    if (cat === it.cat && it.cat === "other") cat = detectCat(text);
+    it.text = text;
+    it.qty = editQty.value.trim();
+    it.note = editNote.value.trim();
+    it.cat = cat;
+    remember(text);
+    editDlg.close();
+    commit();
+    toast("Sparad");
+  });
+  $("edit-cancel").addEventListener("click", function () { editDlg.close(); });
+  $("edit-delete").addEventListener("click", function () {
+    var it = byId(editingId);
+    editDlg.close();
+    if (it) deleteItem(it);
+  });
+  [editDlg, ocrDlg].forEach(function (d) {
+    d.addEventListener("click", function (e) { if (e.target === d) d.close(); });
+  });
+
+  // ---------- List events (delegated) ----------
+  listEl.addEventListener("change", function (e) {
+    var cb = e.target.closest('[data-act="toggle"]');
+    if (!cb) return;
+    var li = cb.closest(".item");
+    var it = li && byId(li.getAttribute("data-id"));
+    if (it) { it.done = cb.checked; commit(); }
+  });
+  listEl.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-act]");
+    if (!btn) return;
+    var act = btn.getAttribute("data-act");
+    if (act !== "edit" && act !== "delete") return;
+    var li = btn.closest(".item");
+    var it = li && byId(li.getAttribute("data-id"));
+    if (!it) return;
+    if (act === "edit") openEdit(it); else deleteItem(it);
+  });
+
+  // ---------- Drag to reorder (pointer events, works with touch + mouse) ----------
+  var drag = null;
+  listEl.addEventListener("pointerdown", function (e) {
+    var h = e.target.closest(".drag-handle");
+    if (!h) return;
+    var li = h.closest(".item");
+    if (!li) return;
+    e.preventDefault();
+    drag = { li: li, handle: h, pid: e.pointerId, moved: false };
+    try { h.setPointerCapture(e.pointerId); } catch (err) {}
+    li.classList.add("dragging");
+    document.body.classList.add("is-dragging");
+  });
+  listEl.addEventListener("pointermove", function (e) {
+    if (!drag || e.pointerId !== drag.pid) return;
+    var li = drag.li;
+    if (e.clientY < 90) window.scrollBy(0, -12);
+    else if (window.innerHeight - e.clientY < 90) window.scrollBy(0, 12);
+    var el = document.elementFromPoint(e.clientX, e.clientY);
+    var over = el && el.closest ? el.closest(".item") : null;
+    if (!over || over === li || !listEl.contains(over)) return;
+    if (over.classList.contains("done") !== li.classList.contains("done")) return;
+    if (settings.group && over.getAttribute("data-cat") !== li.getAttribute("data-cat")) return;
+    var r = over.getBoundingClientRect(), mid = r.top + r.height / 2;
+    var overIsBelow = !!(li.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING);
+    if (overIsBelow && e.clientY > mid) { over.after(li); drag.moved = true; }
+    else if (!overIsBelow && e.clientY < mid) { over.before(li); drag.moved = true; }
+  });
+  function endDrag(e, cancel) {
+    if (!drag || (e && e.pointerId !== drag.pid)) return;
+    var d = drag;
+    drag = null;
+    d.li.classList.remove("dragging");
+    document.body.classList.remove("is-dragging");
+    try { d.handle.releasePointerCapture(d.pid); } catch (err) {}
+    if (!cancel && d.moved) {
+      var map = {};
+      items.forEach(function (i) { map[String(i.id)] = i; });
+      var next = Array.prototype.map.call(listEl.querySelectorAll(".item"), function (li) { return map[li.getAttribute("data-id")]; })
+        .filter(Boolean);
+      if (next.length === items.length) items = next;
+      saveItems();
+    }
+    render();
+  }
+  listEl.addEventListener("pointerup", function (e) { endDrag(e, false); });
+  listEl.addEventListener("pointercancel", function (e) { endDrag(e, true); });
+
+  // ---------- Share / copy ----------
+  function listText() {
+    var open = ordered().filter(function (i) { return !i.done; });
+    var lines = [], last = null;
+    open.forEach(function (i) {
+      if (settings.group && i.cat !== last) { last = i.cat; lines.push("", catOf(i.cat).name + ":"); }
+      lines.push("☐ " + i.text + (i.qty ? " (" + fmtQty(i.qty) + ")" : "") + (i.note ? " – " + i.note : ""));
+    });
+    return "Inköpslista" + (settings.group ? "" : "\n") + "\n" + lines.join("\n");
+  }
+  function fallbackCopy(t) {
+    var ta = document.createElement("textarea");
+    ta.value = t; ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:0;opacity:0";
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) {}
+    ta.remove();
+    return ok;
+  }
+  function copyText(t) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(t).then(function () { return true; }, function () { return fallbackCopy(t); });
+    }
+    return Promise.resolve(fallbackCopy(t));
+  }
+  function shareList() {
+    var text = listText();
+    if (navigator.share) {
+      navigator.share({ title: "Inköpslista", text: text }).catch(function (err) {
+        if (err && err.name === "AbortError") return;
+        copyText(text).then(function (ok) { toast(ok ? "Listan kopierad" : "Kunde inte dela listan"); });
+      });
+      return;
+    }
+    copyText(text).then(function (ok) { toast(ok ? "Listan kopierad – klistra in i valfri app" : "Kunde inte kopiera listan"); });
+  }
+
+  // ---------- Photo OCR ----------
+  var tessPromise = null;
+  function loadTesseract() {
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    if (tessPromise) return tessPromise;
+    tessPromise = new Promise(function (resolve, reject) {
+      var s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+      s.onload = function () { window.Tesseract ? resolve(window.Tesseract) : reject(new Error("OCR-biblioteket saknas")); };
+      s.onerror = function () { tessPromise = null; reject(new Error("Kunde inte ladda OCR-biblioteket – behöver internet första gången")); };
+      document.head.appendChild(s);
+    });
+    return tessPromise;
+  }
+  function prepareImage(file) {
+    return new Promise(function (resolve) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var w = img.naturalWidth, h = img.naturalHeight, s = Math.min(1, 1800 / Math.max(w, h));
+        URL.revokeObjectURL(url);
+        if (s === 1) { resolve(file); return; }
+        var c = document.createElement("canvas");
+        c.width = Math.round(w * s); c.height = Math.round(h * s);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        c.toBlob(function (b) { resolve(b || file); }, "image/jpeg", 0.9);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
+    });
+  }
+  function setBusy(on, text) {
+    busyEl.hidden = !on;
+    if (text) busyText.textContent = text;
+  }
+  function statusText(s) {
+    s = String(s || "");
+    if (s.indexOf("language") !== -1) return "Hämtar språkdata…";
+    if (s.indexOf("recogniz") !== -1) return "Läser text…";
+    if (s.indexOf("loading") !== -1 || s.indexOf("initializ") !== -1) return "Laddar OCR…";
+    return "Arbetar…";
+  }
+  function cleanOcr(text) {
+    var seen = {}, out = [];
+    text.split(/\r?\n|,|;/).forEach(function (l) {
+      l = l.replace(/^[\s\-–—•*·●○■□☐✓✔\[\]|_>~=]+/, "").replace(/[\s\-–—•*·|_~=.:]+$/, "").replace(/\s+/g, " ");
+      var letters = (l.match(/[A-Za-zÅÄÖåäöÉé]/g) || []).length;
+      var k = lower(l);
+      if (letters >= 2 && l.length <= 60 && !seen[k]) { seen[k] = true; out.push(l); }
+    });
+    return out;
+  }
+  function runOcr(file) {
+    var worker = null;
+    setBusy(true, "Förbereder bild…");
+    return loadTesseract().then(function (T) {
+      return prepareImage(file).then(function (img) {
+        return T.createWorker("swe+eng", 1, {
+          logger: function (m) {
+            if (!m || !m.status) return;
+            var pct = typeof m.progress === "number" ? " " + Math.round(m.progress * 100) + "%" : "";
+            setBusy(true, statusText(m.status) + pct);
+          }
+        }).then(function (w) {
+          worker = w;
+          return w.recognize(img);
+        });
+      });
+    }).then(function (res) {
+      var lines = cleanOcr((res && res.data && res.data.text) || "");
+      if (!lines.length) toast("Hittade ingen läsbar text i bilden");
+      else openOcrReview(lines);
+    }).catch(function (err) {
+      console.error(err);
+      toast("OCR misslyckades: " + (err && err.message ? err.message : "okänt fel"));
+    }).then(function () {
+      setBusy(false);
+      if (worker) { try { worker.terminate(); } catch (e) {} }
+    });
+  }
+  function updateOcrCount() {
+    var n = ocrList.querySelectorAll('input[type="checkbox"]:checked').length;
+    ocrAddBtn.textContent = n ? "Lägg till (" + n + ")" : "Lägg till";
+    ocrAddBtn.disabled = !n;
+  }
+  function openOcrReview(lines) {
+    ocrList.innerHTML = "";
+    var existing = {};
+    items.forEach(function (i) { existing[lower(i.text)] = true; });
+    lines.forEach(function (l) {
+      var exists = !!existing[lower(parseEntry(l).text)];
+      var li = document.createElement("li");
+      li.className = "ocr-row";
+      var cb = document.createElement("input");
+      cb.type = "checkbox"; cb.checked = !exists; cb.setAttribute("aria-label", "Lägg till");
+      var tx = document.createElement("input");
+      tx.type = "text"; tx.value = l; tx.maxLength = 80;
+      li.appendChild(cb); li.appendChild(tx);
+      if (exists) {
+        var tag = document.createElement("span");
+        tag.className = "tag"; tag.textContent = "finns";
+        li.appendChild(tag);
+      }
+      ocrList.appendChild(li);
+    });
+    updateOcrCount();
+    ocrDlg.showModal();
+  }
+  ocrList.addEventListener("change", updateOcrCount);
+  $("ocr-cancel").addEventListener("click", function () { ocrDlg.close(); });
+  ocrForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var added = 0;
+    Array.prototype.forEach.call(ocrList.querySelectorAll(".ocr-row"), function (row) {
+      var cb = row.querySelector('input[type="checkbox"]'), tx = row.querySelector('input[type="text"]');
+      if (cb.checked && tx.value.trim()) {
+        var r = addItem(tx.value);
+        if (r === "added" || r === "revived") added++;
+      }
+    });
+    ocrDlg.close();
+    commit();
+    toast(added + (added === 1 ? " vara lades till" : " varor lades till"));
+  });
+
+  photoBtn.addEventListener("click", function () { photoInput.click(); });
+  photoInput.addEventListener("change", function () {
+    var file = photoInput.files && photoInput.files[0];
+    photoInput.value = "";
+    if (file) runOcr(file);
+  });
+
+  // ---------- UI wiring ----------
+  addBtn.addEventListener("click", addFromInput);
+  inputEl.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); addFromInput(); }
+  });
+  groupBtn.addEventListener("click", function () {
+    settings.group = !settings.group;
+    saveSettings();
+    render();
+  });
+  clearBtn.addEventListener("click", clearDone);
+  uncheckBtn.addEventListener("click", uncheckAll);
+  shareBtn.addEventListener("click", shareList);
+
+  // Keep several open tabs in sync
+  window.addEventListener("storage", function (e) {
+    if (e.key === STORAGE_KEY && !drag) {
+      items = normalize(readJSON(STORAGE_KEY, []));
+      render();
+    }
+  });
+
+  // ---------- PWA: offline-stöd ----------
+  if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function (err) { console.warn("SW:", err); });
+    });
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>
