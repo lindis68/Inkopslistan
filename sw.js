@@ -1,6 +1,6 @@
 // Service worker: gör att appen startar direkt och funkar utan nät.
 // Höj CACHE-versionen när du ändrar filerna så att telefonen hämtar nytt.
-const CACHE = "inkopslista-v1";
+const CACHE = "inkopslista-v4";
 const SHELL = [
   "./",
   "./index.html",

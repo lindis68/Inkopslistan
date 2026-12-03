@@ -211,6 +211,7 @@
   dialog {
     border: none; border-radius: 16px; padding: 0;
     width: min(92vw, 440px);
+    max-height: 92vh; max-height: 92dvh; overflow-y: auto;
     background: var(--card); color: var(--ink);
     box-shadow: 0 20px 60px rgba(0,0,0,.35);
   }
@@ -240,6 +241,31 @@
     border: 1px solid var(--line); border-radius: 9px; background: var(--field); color: var(--ink);
   }
   .ocr-row .tag { font-size: .72rem; color: var(--muted); }
+
+  .opt {
+    display: flex; gap: 10px; align-items: flex-start;
+    padding: 10px 12px; margin-bottom: 8px;
+    border: 1px solid var(--line); border-radius: 12px; cursor: pointer;
+  }
+  .opt:has(input:checked) { border-color: var(--primary); background: var(--chip-on); }
+  .opt input { margin: 3px 0 0; width: 20px; height: 20px; accent-color: var(--primary); flex-shrink: 0; }
+  .opt b { display: block; font-size: .98rem; }
+  .opt small { display: block; color: var(--muted); font-size: .8rem; line-height: 1.35; margin-top: 2px; }
+  .panel { border-left: 3px solid var(--primary); padding-left: 12px; margin: 4px 0 12px; }
+  .panel[hidden] { display: none; }
+  .sheet a { color: var(--primary-dark); font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .sheet a { color: #7fdcaa; } }
+  .check-row { display: flex; align-items: center; gap: 8px; font-size: .85rem; color: var(--muted); margin: 0 0 12px; }
+  .check-row input { width: 18px; height: 18px; accent-color: var(--primary); }
+  .status { min-height: 1.2em; font-size: .85rem; margin: 0 0 8px; word-break: break-word; }
+  .sheet textarea {
+    width: 100%; padding: 11px 12px; font-size: 1rem; font-family: inherit; resize: vertical;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); margin-bottom: 10px;
+  }
+  .sheet textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(46,158,107,.18); }
+  details.how { margin: 12px 0 4px; font-size: .88rem; color: var(--muted); }
+  details.how summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+  details.how ol { margin: 8px 0 0; padding-left: 20px; line-height: 1.5; }
 
   /* Toast + busy overlay */
   #toast {
@@ -287,10 +313,12 @@
     <datalist id="suggestions"></datalist>
     <button id="add-btn" class="btn primary" type="button">Lägg till</button>
     <button id="photo-btn" class="btn icon" type="button" aria-label="Läs in lista från foto">📷</button>
+    <button id="paste-btn" class="btn icon" type="button" aria-label="Klistra in en lista">📋</button>
   </section>
 
   <div class="toolbar">
     <button id="group-btn" class="chip" type="button" aria-pressed="false">🗂️ Avdelningar</button>
+    <button id="reader-btn" class="chip" type="button" aria-pressed="false">⚙️ Läsning</button>
   </div>
 
   <ul id="item-list"></ul>
@@ -305,6 +333,7 @@
 <footer>
   <input id="photo-input" type="file" accept="image/*" hidden>
   <p>📍 Varor sparas lokalt i den här webbläsaren. Tryck på en vara för att redigera den, dra i ⠿ för att sortera. Skriv flera varor åt gången med komma, och antal först, t.ex. ”2 mjölk, 500 g smör”.</p>
+  <p>📷 Foto-knappen läser listan med den motor du valt under ⚙️ Läsning: gratis OCR (tryckt text) eller AI som även läser handskrift. 📋 låter dig klistra in en lista du kopierat med Google Lens.</p>
 </footer>
 
 <!-- Edit dialog -->
@@ -336,6 +365,75 @@
       <button type="button" class="btn" id="ocr-cancel">Avbryt</button>
       <span class="spacer"></span>
       <button type="submit" class="btn primary" id="ocr-add">Lägg till</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Reader settings dialog -->
+<dialog id="reader-dialog" aria-labelledby="reader-title">
+  <form id="reader-form" class="sheet" autocomplete="off">
+    <h2 id="reader-title">Läsning av foto</h2>
+    <p class="sub">Välj vad 📷-knappen ska använda för att läsa en lista från ett foto.</p>
+
+    <label class="opt"><input type="radio" name="engine" value="ocr">
+      <span><b>Gratis OCR i telefonen</b><small>Ingen nyckel. Läser tryckt text, men inte handskrift. Behöver internet första gången.</small></span></label>
+    <label class="opt"><input type="radio" name="engine" value="gemini">
+      <span><b>Gemini – gratis nivå</b><small>AI som även läser handskrift. Kräver en gratis API-nyckel och internet.</small></span></label>
+    <label class="opt"><input type="radio" name="engine" value="claude">
+      <span><b>Claude – betald</b><small>AI som även läser handskrift. Kräver API-nyckel med krediter och internet.</small></span></label>
+
+    <div id="panel-gemini" class="panel" hidden>
+      <label class="field"><span>Gemini API-nyckel</span><input id="key-gemini" type="password" placeholder="Klistra in nyckeln" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+      <label class="field"><span>Modell</span><input id="model-gemini" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <p class="sub">Skaffa en gratis nyckel på <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. ”gemini-flash-latest” följer alltid senaste Flash-modellen. Byt om modellen inte hittas. Gratisnivån har en daglig gräns, och enligt Googles villkor kan data på den användas för att förbättra deras tjänster.</p>
+    </div>
+
+    <div id="panel-claude" class="panel" hidden>
+      <label class="field"><span>Claude API-nyckel</span><input id="key-claude" type="password" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+      <label class="field"><span>Modell</span>
+        <select id="model-claude">
+          <option value="claude-sonnet-5-5">Sonnet 5.5 – bäst på handskrift</option>
+          <option value="claude-haiku-5-5">Haiku 5.5 – snabbare och billigare</option>
+        </select>
+      </label>
+      <p class="sub">Skapa en nyckel på <a href="https://console.anthropic.com/" target="_blank" rel="noopener">console.anthropic.com</a>, gärna med låg utgiftsgräns.</p>
+    </div>
+
+    <label class="check-row"><input type="checkbox" id="show-keys"> Visa nycklar</label>
+    <p class="status" id="reader-status" role="status"></p>
+    <p class="sub">Nycklarna sparas bara i den här webbläsaren på din telefon.</p>
+    <div class="sheet-actions">
+      <button type="button" class="btn danger" id="reader-clear">Rensa nycklar</button>
+      <button type="button" class="btn" id="reader-test">Testa</button>
+    </div>
+    <div class="sheet-actions">
+      <span class="spacer"></span>
+      <button type="button" class="btn" id="reader-cancel">Avbryt</button>
+      <button type="submit" class="btn primary">Spara</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Paste dialog -->
+<dialog id="paste-dialog" aria-labelledby="paste-title">
+  <form id="paste-form" class="sheet">
+    <h2 id="paste-title">Klistra in en lista</h2>
+    <p class="sub">Skanna listan med Google Lens, kopiera texten och klistra in den här. En vara per rad, eller åtskilda med komma.</p>
+    <textarea id="paste-text" rows="7" placeholder="Mjölk&#10;2 bröd&#10;Smör 500 g"></textarea>
+    <button type="button" class="btn" id="paste-clip">📋 Klistra in från urklipp</button>
+    <details class="how">
+      <summary>Så skannar du med Google Lens</summary>
+      <ol>
+        <li>Öppna Google-appen (eller Google Foto) och tryck på Lens-ikonen.</li>
+        <li>Välj bilden på listan, eller ta en ny, och tryck på <b>Text</b>.</li>
+        <li>Tryck <b>Markera all text</b> och sedan <b>Kopiera text</b>.</li>
+        <li>Gå tillbaka hit och tryck på knappen ovan, eller håll in i rutan och välj Klistra in.</li>
+      </ol>
+    </details>
+    <div class="sheet-actions">
+      <button type="button" class="btn" id="paste-cancel">Avbryt</button>
+      <span class="spacer"></span>
+      <button type="submit" class="btn primary">Granska</button>
     </div>
   </form>
 </dialog>
@@ -455,6 +553,10 @@
   var editDlg = $("edit-dialog"), editForm = $("edit-form"), editName = $("edit-name"), editQty = $("edit-qty"),
       editCat = $("edit-cat"), editNote = $("edit-note");
   var ocrDlg = $("ocr-dialog"), ocrForm = $("ocr-form"), ocrList = $("ocr-list"), ocrAddBtn = $("ocr-add");
+  var readerBtn = $("reader-btn"), readerDlg = $("reader-dialog"), readerForm = $("reader-form"), readerStatus = $("reader-status"),
+      readerTest = $("reader-test"), gPanel = $("panel-gemini"), cPanel = $("panel-claude"), showKeys = $("show-keys"),
+      keyGemini = $("key-gemini"), modelGemini = $("model-gemini"), keyClaude = $("key-claude"), modelClaude = $("model-claude");
+  var pasteBtn = $("paste-btn"), pasteDlg = $("paste-dialog"), pasteForm = $("paste-form"), pasteText = $("paste-text");
 
   CATS.forEach(function (c) {
     var o = document.createElement("option");
@@ -554,6 +656,7 @@
   // ---------- Adding ----------
   var QTY_LEAD = /^(\d+(?:[.,]\d+)?)\s*(st|kg|hg|g|l|dl|cl|ml|förp|pkt|burk|burkar|påse|påsar|x)?\s+(\S.*)$/i;
   var QTY_TRAIL_X = /^(.+?)\s+x\s*(\d+)$/i;
+  var QTY_TRAIL_UNIT = /^(.+?)\s+(\d+(?:[.,]\d+)?)\s*(st|kg|hg|g|l|dl|cl|ml|förp|pkt)$/i;
 
   function parseEntry(s) {
     s = s.replace(/\s+/g, " ").trim();
@@ -564,6 +667,8 @@
       text = m[3];
     } else if ((m = s.match(QTY_TRAIL_X))) {
       text = m[1]; qty = m[2];
+    } else if ((m = s.match(QTY_TRAIL_UNIT))) {
+      text = m[1]; qty = m[2] + " " + m[3].toLowerCase();
     }
     return { text: text ? cap(text.trim()) : "", qty: qty };
   }
@@ -669,7 +774,7 @@
     editDlg.close();
     if (it) deleteItem(it);
   });
-  [editDlg, ocrDlg].forEach(function (d) {
+  [editDlg, ocrDlg, readerDlg, pasteDlg].forEach(function (d) {
     d.addEventListener("click", function (e) { if (e.target === d) d.close(); });
   });
 
@@ -793,17 +898,49 @@
     });
     return tessPromise;
   }
+  // Gråskala + lokal tröskel (hanterar ojämn belysning och skuggor), och rätt storlek för OCR.
+  function preprocess(img) {
+    var w0 = img.naturalWidth, h0 = img.naturalHeight, long = Math.max(w0, h0);
+    var target = long > 2400 ? 2400 : (long < 1400 ? Math.min(2000, long * 2) : long);
+    var sc = target / long, w = Math.round(w0 * sc), h = Math.round(h0 * sc);
+    var c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    var ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, w, h);
+    var id = ctx.getImageData(0, 0, w, h), d = id.data, n = w * h, i, x, y;
+    var g = new Uint8ClampedArray(n);
+    for (i = 0; i < n; i++) g[i] = (d[4 * i] * 299 + d[4 * i + 1] * 587 + d[4 * i + 2] * 114) / 1000;
+    var W = w + 1, integ = new Uint32Array(W * (h + 1));
+    for (y = 0; y < h; y++) {
+      var row = 0;
+      for (x = 0; x < w; x++) {
+        row += g[y * w + x];
+        integ[(y + 1) * W + x + 1] = integ[y * W + x + 1] + row;
+      }
+    }
+    var r = Math.max(10, Math.round(Math.min(w, h) / 18));
+    for (y = 0; y < h; y++) {
+      var y0 = Math.max(0, y - r), y1 = Math.min(h - 1, y + r);
+      for (x = 0; x < w; x++) {
+        var x0 = Math.max(0, x - r), x1 = Math.min(w - 1, x + r);
+        var cnt = (x1 - x0 + 1) * (y1 - y0 + 1);
+        var sum = integ[(y1 + 1) * W + x1 + 1] - integ[y0 * W + x1 + 1] - integ[(y1 + 1) * W + x0] + integ[y0 * W + x0];
+        i = y * w + x;
+        var v = g[i] * cnt > sum * 0.88 ? 255 : 0;
+        d[4 * i] = d[4 * i + 1] = d[4 * i + 2] = v;
+        d[4 * i + 3] = 255;
+      }
+    }
+    ctx.putImageData(id, 0, 0);
+    return new Promise(function (resolve) { c.toBlob(function (b) { resolve(b); }, "image/png"); });
+  }
   function prepareImage(file) {
     return new Promise(function (resolve) {
       var url = URL.createObjectURL(file), img = new Image();
       img.onload = function () {
-        var w = img.naturalWidth, h = img.naturalHeight, s = Math.min(1, 1800 / Math.max(w, h));
         URL.revokeObjectURL(url);
-        if (s === 1) { resolve(file); return; }
-        var c = document.createElement("canvas");
-        c.width = Math.round(w * s); c.height = Math.round(h * s);
-        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        c.toBlob(function (b) { resolve(b || file); }, "image/jpeg", 0.9);
+        try { preprocess(img).then(function (b) { resolve(b || file); }, function () { resolve(file); }); }
+        catch (e) { resolve(file); }
       };
       img.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
       img.src = url;
@@ -820,13 +957,19 @@
     if (s.indexOf("loading") !== -1 || s.indexOf("initializ") !== -1) return "Laddar OCR…";
     return "Arbetar…";
   }
-  function cleanOcr(text) {
+  function cleanOcr(text, strict) {
     var seen = {}, out = [];
     text.split(/\r?\n|,|;/).forEach(function (l) {
-      l = l.replace(/^[\s\-–—•*·●○■□☐✓✔\[\]|_>~=]+/, "").replace(/[\s\-–—•*·|_~=.:]+$/, "").replace(/\s+/g, " ");
+      l = l.replace(/^\s*\d{1,2}[.)]\s+/, "")
+           .replace(/^[\s\-–—•*·●○■□☐✓✔\[\]|_>~=]+/, "")
+           .replace(/[\s\-–—•*·|_~=.:]+$/, "")
+           .replace(/\s+/g, " ");
       var letters = (l.match(/[A-Za-zÅÄÖåäöÉé]/g) || []).length;
+      var chars = l.replace(/[\s\d]/g, "").length;   // siffror (antal) räknas inte som skräp
+      var longest = (l.match(/[A-Za-zÅÄÖåäöÉé]+/g) || []).reduce(function (m, w) { return Math.max(m, w.length); }, 0);
       var k = lower(l);
-      if (letters >= 2 && l.length <= 60 && !seen[k]) { seen[k] = true; out.push(l); }
+      // släng rader som mest är skräptecken (vid foto även rader utan något riktigt ord)
+      if (letters >= 2 && chars && letters / chars >= 0.7 && (!strict || longest >= 3) && l.length <= 60 && !seen[k]) { seen[k] = true; out.push(l); }
     });
     return out;
   }
@@ -835,7 +978,7 @@
     setBusy(true, "Förbereder bild…");
     return loadTesseract().then(function (T) {
       return prepareImage(file).then(function (img) {
-        return T.createWorker("swe+eng", 1, {
+        return T.createWorker("swe", 1, {
           logger: function (m) {
             if (!m || !m.status) return;
             var pct = typeof m.progress === "number" ? " " + Math.round(m.progress * 100) + "%" : "";
@@ -843,12 +986,22 @@
           }
         }).then(function (w) {
           worker = w;
-          return w.recognize(img);
+          return w.setParameters({
+            tessedit_pageseg_mode: (T.PSM && T.PSM.SINGLE_BLOCK) || "6",
+            preserve_interword_spaces: "1"
+          }).then(function () { return w.recognize(img); });
         });
       });
     }).then(function (res) {
-      var lines = cleanOcr((res && res.data && res.data.text) || "");
-      if (!lines.length) toast("Hittade ingen läsbar text i bilden");
+      var data = (res && res.data) || {};
+      var text = data.text || "";
+      // Använd radernas säkerhet för att sålla bort skräp, men behåll allt om inget klarar gränsen
+      if (Array.isArray(data.lines) && data.lines.length) {
+        var good = data.lines.filter(function (l) { return l.confidence >= 45; });
+        if (good.length) text = good.map(function (l) { return l.text; }).join("\n");
+      }
+      var lines = cleanOcr(text, true);
+      if (!lines.length) toast("Hittade ingen läsbar text. Prova Google Lens och klistra in (se längst ner)");
       else openOcrReview(lines);
     }).catch(function (err) {
       console.error(err);
@@ -907,7 +1060,261 @@
   photoInput.addEventListener("change", function () {
     var file = photoInput.files && photoInput.files[0];
     photoInput.value = "";
-    if (file) runOcr(file);
+    if (file) readPhoto(file);
+  });
+
+  // Klistra in en hel lista (t.ex. kopierad med Google Lens) -> granska och lägg till
+  inputEl.addEventListener("paste", function (e) {
+    var cd = e.clipboardData || window.clipboardData;
+    var t = cd ? cd.getData("text") : "";
+    if (t && /\r?\n/.test(t.trim())) {
+      e.preventDefault();
+      var lines = cleanOcr(t);
+      if (lines.length) openOcrReview(lines);
+      else toast("Hittade inga varor i texten");
+    }
+  });
+
+  // ---------- Läsmotor: gratis OCR, Gemini (gratis nivå) eller Claude (betald) ----------
+  var READER_KEY = "grocery_reader_v1";
+  var OLD_AI_KEY = "grocery_ai_v1";           // äldre version: bara Claude
+  var GEMINI_DEFAULT = "gemini-flash-latest";
+  var CLAUDE_DEFAULT = "claude-sonnet-5-5";
+  var ENGINE_NAMES = { ocr: "gratis OCR", gemini: "Gemini", claude: "Claude" };
+  var READ_PROMPT = "Det här är ett foto av en inköpslista (svenska, ofta handskriven). " +
+    "Skriv ut varje vara på en egen rad och inget annat: inga rubriker, punkter, numrering eller kommentarer. " +
+    "Behåll antal och mängd som de står, t.ex. ”2 mjölk” eller ”500 g smör”. " +
+    "Hoppa över överstrukna rader och rader du inte kan läsa. " +
+    "Finns det ingen läsbar text, svara exakt: INGET";
+
+  function str(v) { return typeof v === "string" ? v : ""; }
+  function readerSettings() {
+    var s = readJSON(READER_KEY, null);
+    if (!s || typeof s !== "object") {
+      var old = readJSON(OLD_AI_KEY, null);
+      s = old && str(old.key) ? { engine: "claude", claude: { key: old.key, model: old.model } } : {};
+    }
+    var g = s.gemini || {}, c = s.claude || {};
+    return {
+      engine: s.engine === "gemini" || s.engine === "claude" ? s.engine : "ocr",
+      gemini: { key: str(g.key).trim(), model: str(g.model).trim() || GEMINI_DEFAULT },
+      claude: { key: str(c.key).trim(), model: str(c.model).trim() || CLAUDE_DEFAULT }
+    };
+  }
+  // Vald motor räknas bara som aktiv om det finns en nyckel
+  function activeEngine() {
+    var r = readerSettings();
+    return r.engine !== "ocr" && r[r.engine].key ? r.engine : "ocr";
+  }
+  function updateReaderChip() {
+    var e = activeEngine();
+    readerBtn.textContent = (e === "ocr" ? "⚙️ Läsning: " : "✨ Läsning: ") + ENGINE_NAMES[e];
+    readerBtn.setAttribute("aria-pressed", e === "ocr" ? "false" : "true");
+  }
+
+  // --- inställningsdialogen ---
+  function currentEngine() {
+    var r = readerForm.querySelector('input[name="engine"]:checked');
+    return r ? r.value : "ocr";
+  }
+  function showPanels() {
+    var e = currentEngine();
+    gPanel.hidden = e !== "gemini";
+    cPanel.hidden = e !== "claude";
+    readerStatus.textContent = "";
+  }
+  function setKeyVisibility() {
+    keyGemini.type = keyClaude.type = showKeys.checked ? "text" : "password";
+  }
+  function formValues() {
+    return {
+      engine: currentEngine(),
+      gemini: { key: keyGemini.value.trim(), model: modelGemini.value.trim().replace(/^models\//, "") || GEMINI_DEFAULT },
+      claude: { key: keyClaude.value.trim(), model: modelClaude.value || CLAUDE_DEFAULT }
+    };
+  }
+  function validateEngine(v) {
+    if (v.engine === "ocr") return null;
+    var k = v[v.engine].key, input = v.engine === "gemini" ? keyGemini : keyClaude;
+    if (!k) return { input: input, msg: "Ange en API-nyckel för att aktivera" };
+    if (v.engine === "claude" && k.indexOf("sk-ant-") !== 0) return { input: input, msg: "Claude-nycklar börjar med sk-ant-" };
+    return null;
+  }
+  function openReader() {
+    var s = readerSettings();
+    readerForm.querySelector('input[name="engine"][value="' + s.engine + '"]').checked = true;
+    keyGemini.value = s.gemini.key; modelGemini.value = s.gemini.model;
+    keyClaude.value = s.claude.key; modelClaude.value = s.claude.model;
+    if (modelClaude.value !== s.claude.model) modelClaude.value = CLAUDE_DEFAULT;
+    keyGemini.setCustomValidity(""); keyClaude.setCustomValidity("");
+    showKeys.checked = false; setKeyVisibility(); showPanels();
+    readerDlg.showModal();
+  }
+  readerBtn.addEventListener("click", openReader);
+  showKeys.addEventListener("change", setKeyVisibility);
+  keyGemini.addEventListener("input", function () { keyGemini.setCustomValidity(""); });
+  keyClaude.addEventListener("input", function () { keyClaude.setCustomValidity(""); });
+  readerForm.addEventListener("change", function (e) {
+    if (e.target && e.target.name === "engine") {
+      showPanels();
+      var k = currentEngine() === "gemini" ? keyGemini : currentEngine() === "claude" ? keyClaude : null;
+      if (k && !k.value) { try { k.focus(); } catch (err) {} }
+    }
+  });
+  $("reader-cancel").addEventListener("click", function () { readerDlg.close(); });
+  $("reader-clear").addEventListener("click", function () {
+    writeJSON(READER_KEY, { engine: "ocr", gemini: { key: "", model: modelGemini.value.trim() || GEMINI_DEFAULT }, claude: { key: "", model: modelClaude.value || CLAUDE_DEFAULT } });
+    try { localStorage.removeItem(OLD_AI_KEY); } catch (e) {}
+    readerDlg.close();
+    updateReaderChip();
+    toast("Nycklarna är borttagna – foto-knappen använder gratis OCR");
+  });
+  readerForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var v = formValues(), bad = validateEngine(v);
+    if (bad) { bad.input.setCustomValidity(bad.msg); bad.input.reportValidity(); return; }
+    writeJSON(READER_KEY, v);
+    try { localStorage.removeItem(OLD_AI_KEY); } catch (err) {}
+    readerDlg.close();
+    updateReaderChip();
+    toast(v.engine === "ocr" ? "Foto-knappen använder gratis OCR (tryckt text)" : "Foto-knappen läser nu med " + ENGINE_NAMES[v.engine]);
+  });
+  readerTest.addEventListener("click", function () {
+    var v = formValues();
+    if (v.engine === "ocr") { readerStatus.textContent = "Gratis OCR behöver ingen nyckel."; return; }
+    var bad = validateEngine(v);
+    if (bad) { bad.input.setCustomValidity(bad.msg); bad.input.reportValidity(); return; }
+    readerStatus.textContent = "Testar…";
+    readerTest.disabled = true;
+    askVision(v.engine, v[v.engine], null, "Svara med exakt ett ord: OK").then(function () {
+      readerStatus.textContent = "✅ Nyckeln och modellen fungerar";
+    }, function (err) {
+      readerStatus.textContent = "❌ " + ((err && err.message) || "Något gick fel");
+    }).then(function () { readerTest.disabled = false; });
+  });
+
+  // --- anrop till AI-tjänsterna ---
+  function apiErrorText(engine, status, data) {
+    var msg = data && data.error && data.error.message ? String(data.error.message) : "";
+    if (/api[ _]?key/i.test(msg) && /(not valid|invalid)/i.test(msg)) return "Ogiltig API-nyckel";
+    if (status === 401 || status === 403) return "Nyckeln godkänns inte (ogiltig eller saknar behörighet)";
+    if (status === 404) return "Modellen hittades inte – ändra modell i inställningarna";
+    if (status === 413) return "Bilden är för stor";
+    if (status === 429) return engine === "gemini" ? "Gemini-kvoten (gratis) är slut för stunden – vänta en stund" : "För många anrop – vänta en stund";
+    if (status === 400 && /credit/i.test(msg)) return "Inga krediter kvar på kontot";
+    if (status >= 500) return "Tjänsten är överbelastad – försök igen om en stund";
+    return msg || ("Fel " + status);
+  }
+  function geminiText(data) {
+    var cand = (data.candidates || [])[0];
+    if (!cand || !cand.content) {
+      var br = data.promptFeedback && data.promptFeedback.blockReason;
+      if (br) throw new Error("Bilden blockerades av Google (" + br + ")");
+      return "";
+    }
+    return (cand.content.parts || []).map(function (p) { return p.text || ""; }).join("\n").trim();
+  }
+  function claudeText(data) {
+    return (data.content || []).filter(function (b) { return b.type === "text"; })
+      .map(function (b) { return b.text; }).join("\n").trim();
+  }
+  // b64 = null gör ett rent textanrop (används av "Testa")
+  function askVision(engine, cfg, b64, prompt) {
+    var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 60000) : null;
+    var req;
+    if (engine === "gemini") {
+      var parts = [];
+      if (b64) parts.push({ inline_data: { mime_type: "image/jpeg", data: b64 } });
+      parts.push({ text: prompt });
+      req = fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(cfg.model) + ":generateContent", {
+        method: "POST",
+        signal: ctrl ? ctrl.signal : undefined,
+        headers: { "content-type": "application/json", "x-goog-api-key": cfg.key },
+        body: JSON.stringify({ contents: [{ parts: parts }], generationConfig: { temperature: 0 } })
+      });
+    } else {
+      var content = [];
+      if (b64) content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: b64 } });
+      content.push({ type: "text", text: prompt });
+      req = fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        signal: ctrl ? ctrl.signal : undefined,
+        headers: {
+          "content-type": "application/json",
+          "x-api-key": cfg.key,
+          "anthropic-version": "2023-06-01",
+          "anthropic-dangerous-direct-browser-access": "true"
+        },
+        body: JSON.stringify({ model: cfg.model, max_tokens: 1024, messages: [{ role: "user", content: content }] })
+      });
+    }
+    return req.then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (!res.ok) throw new Error(apiErrorText(engine, res.status, data));
+        return engine === "gemini" ? geminiText(data) : claudeText(data);
+      });
+    }).catch(function (err) {
+      if (err && err.name === "AbortError") throw new Error("Tog för lång tid – försök igen");
+      if (err instanceof TypeError) throw new Error("Kunde inte nå tjänsten – kolla internetanslutningen");
+      throw err;
+    }).then(function (v) { clearTimeout(timer); return v; }, function (e) { clearTimeout(timer); throw e; });
+  }
+
+  function prepareForAI(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var w = img.naturalWidth, h = img.naturalHeight, sc = Math.min(1, 1568 / Math.max(w, h));
+        var c = document.createElement("canvas");
+        c.width = Math.round(w * sc); c.height = Math.round(h * sc);
+        var ctx = c.getContext("2d");
+        ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL("image/jpeg", 0.85).split(",")[1]);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("Kunde inte öppna bilden")); };
+      img.src = url;
+    });
+  }
+  function runAiRead(file, engine) {
+    var cfg = readerSettings()[engine];
+    setBusy(true, "Läser listan med " + ENGINE_NAMES[engine] + "…");
+    return prepareForAI(file).then(function (b64) {
+      return askVision(engine, cfg, b64, READ_PROMPT);
+    }).then(function (text) {
+      if (!text || /^INGET\.?$/i.test(text)) { toast("Hittade ingen läsbar text i bilden"); return; }
+      var lines = cleanOcr(text, false);
+      if (!lines.length) toast("Hittade inga varor i bilden");
+      else openOcrReview(lines);
+    }).catch(function (err) {
+      console.error(err);
+      toast((err && err.message) || "Något gick fel", { label: "Prova OCR", fn: function () { runOcr(file); } });
+    }).then(function () { setBusy(false); });
+  }
+  function readPhoto(file) {
+    var e = activeEngine();
+    return e === "ocr" ? runOcr(file) : runAiRead(file, e);
+  }
+
+  // --- klistra in en lista (t.ex. kopierad med Google Lens) ---
+  pasteBtn.addEventListener("click", function () { pasteDlg.showModal(); });
+  $("paste-cancel").addEventListener("click", function () { pasteDlg.close(); });
+  $("paste-clip").addEventListener("click", function () {
+    var fail = function () { toast("Kunde inte läsa urklipp – håll in i rutan och välj Klistra in"); };
+    if (!navigator.clipboard || !navigator.clipboard.readText) { fail(); return; }
+    navigator.clipboard.readText().then(function (t) {
+      if (t) { pasteText.value = t; } else { toast("Urklipp är tomt"); }
+    }, fail);
+  });
+  pasteForm.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var lines = cleanOcr(pasteText.value, false);
+    if (!lines.length) { toast("Hittade inga varor i texten"); return; }
+    pasteDlg.close();
+    pasteText.value = "";
+    openOcrReview(lines);
   });
 
   // ---------- UI wiring ----------
@@ -931,6 +1338,8 @@
       render();
     }
   });
+
+  updateReaderChip();
 
   // ---------- PWA: offline-stöd ----------
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
